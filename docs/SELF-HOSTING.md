@@ -3,7 +3,7 @@
 This guide takes you from a fresh clone to Grimalkin answering in Claude. Plan on about an hour,
 most of it in Google Cloud Console. You end up with three pieces:
 
-- **Postgres with pgvector**, which holds your memory.
+- **Postgres**, which holds your memory.
 - **The MCP service** (`PCL_ROLE=mcp`), which serves the tools and runs the OAuth sign-in. It needs a
   public HTTPS URL.
 - **The worker** (`PCL_ROLE=worker`), which syncs Google Calendar and Contacts on a schedule and
@@ -214,12 +214,12 @@ Compose gives both services its own database, whatever `DATABASE_URL` says in `.
 data in a Docker volume (`docker compose down -v` deletes it). The worker applies migrations when
 it starts. Check it with `curl localhost:8080/healthz` as below.
 
-To run the two processes yourself instead, start Postgres with pgvector:
+To run the two processes yourself instead, start Postgres:
 
 ```bash
 docker run -d --name grimalkin-pg \
   -e POSTGRES_PASSWORD=grimalkin -e POSTGRES_DB=grimalkin \
-  -p 127.0.0.1:5432:5432 pgvector/pgvector:pg17
+  -p 127.0.0.1:5432:5432 postgres:17
 ```
 
 In `.env`:
@@ -250,7 +250,7 @@ Any host that runs containers and gives a service an HTTPS address works: Fly.io
 or your own server behind a reverse proxy. The [install wizard](https://webfeathers.github.io/grimalkin/install.html)
 writes both services' variables for you. Every host needs the same four pieces:
 
-1. **A database**: Postgres 15+ with pgvector, either your host's own or one from
+1. **A database**: Postgres 15+, either your host's own or one from
    [Bring your own Postgres](#bring-your-own-postgres).
 2. **The image**, built from the [Dockerfile](../Dockerfile) in your fork. Most hosts build it from
    the repository. To build it yourself:
@@ -289,9 +289,7 @@ password, and set `PUBLIC_URL` to the proxy's address.
 
 Railway builds the Dockerfile from your fork.
 
-1. **Create a project** and add a **PostgreSQL** database. If the first migration fails with
-   *extension "vector" is not available*, set `EXTENSIONS=vector` on the Postgres service and
-   redeploy it.
+1. **Create a project** and add a **PostgreSQL** database.
 2. **Add the MCP service** from your fork, with the variables above and
    `DATABASE_URL=${{Postgres.DATABASE_URL}}` (a reference to the database's private URL). Leave its
    custom start command empty, so the image's own command runs.
@@ -312,10 +310,8 @@ Railway builds the Dockerfile from your fork.
 
 ## Bring your own Postgres
 
-Any Postgres 15 or newer with the pgvector extension works, such as Supabase, Neon or Amazon RDS.
-Put its connection string in `DATABASE_URL` on both services. The first migration runs
-`CREATE EXTENSION IF NOT EXISTS vector`, so either the database user needs permission to create the
-extension or you enable pgvector in the provider's dashboard first.
+Any Postgres 15 or newer works, such as Supabase, Neon or Amazon RDS. No extensions are needed.
+Put its connection string in `DATABASE_URL` on both services.
 
 Use the direct connection string, or the provider's session-mode pooler, not a transaction-mode
 pooler. The worker is a long-running process that holds its connections open for its job queue
@@ -385,7 +381,6 @@ for a `brief` before your next meeting.
 | OIDC token exchange failed | The secret is wrong, or the app expects the other `OIDC_TOKEN_AUTH_METHOD` |
 | `pnpm doctor` shows `invalid_grant`, and calendar data goes stale | The refresh token was revoked; see [the 7-day trap](#the-7-day-trap) |
 | `pnpm db:migrate` exits 1 with no message | It is trying a private database hostname from your laptop; put the database's public URL in `DATABASE_PUBLIC_URL` for that run (on Railway, `railway run --service Postgres …`) |
-| `extension "vector" is not available` | The database lacks pgvector; use the `pgvector/pgvector` image locally, or turn the extension on at your provider (`EXTENSIONS=vector` on Railway) |
 
 ## Keep it safe
 

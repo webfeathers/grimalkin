@@ -5,7 +5,7 @@
 # policy) needs a real Postgres, and those suites skip silently when
 # TEST_DATABASE_URL is unset, so a run without a database still reports all
 # green. This script makes the database run the default: it starts a loopback
-# pgvector container (grimalkin-test-pg), migrates it, and runs every test against
+# Postgres container (grimalkin-test-pg), migrates it, and runs every test against
 # it. No database is a loud failure, not a quiet skip.
 #
 #   TEST_DATABASE_URL=...  use that database instead of the container
@@ -44,7 +44,7 @@ if [ -z "${TEST_DATABASE_URL:-}" ]; then
   state="$(docker ps -a --filter "name=^/${CONTAINER}\$" --format '{{.State}}')"
   if [ -z "$state" ]; then
     docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD=test -e POSTGRES_DB=grimalkin_test \
-      -p "127.0.0.1:$PORT:5432" pgvector/pgvector:pg17 >/dev/null
+      -p "127.0.0.1:$PORT:5432" postgres:17 >/dev/null
   elif [ "$state" != running ]; then
     docker start "$CONTAINER" >/dev/null
   fi

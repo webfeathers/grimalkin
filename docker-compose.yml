@@ -1,4 +1,4 @@
-# Grimalkin on your own machine: Postgres with pgvector, the MCP service and the
+# Grimalkin on your own machine: Postgres, the MCP service and the
 # worker. See "Option A" in docs/SELF-HOSTING.md.
 #
 #   cp .env.example .env     # then fill it in, with PUBLIC_URL=http://localhost:8080
@@ -21,7 +21,7 @@ x-grimalkin: &grimalkin
 
 services:
   db:
-    image: pgvector/pgvector:pg17
+    image: postgres:17
     environment:
       POSTGRES_PASSWORD: grimalkin
       POSTGRES_DB: grimalkin
