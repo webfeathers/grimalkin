@@ -92,6 +92,13 @@
       "when": 1796409635595,
       "tag": "0012_preference_applies_to",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796491426152,
+      "tag": "0013_drop_embedding_columns",
+      "breakpoints": true
     }
   ]
 }
