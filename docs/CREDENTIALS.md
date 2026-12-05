@@ -47,7 +47,7 @@ as stale data rather than a loud failure. If it is ever flipped, `pnpm doctor` r
 
 ## 1. Postgres — `DATABASE_URL`
 
-Any Postgres 15+ with the `pgvector` extension works: a container on your own machine, a managed
+Any Postgres 15+ works, with no extensions: a container on your own machine, a managed
 database from your host, or a hosted Postgres service. Set its connection string as `DATABASE_URL`
 on both services, then from your laptop:
 
@@ -76,11 +76,6 @@ points at the real cause. That is what this looks like.
 In production, don't set `DATABASE_PUBLIC_URL` on the app services, so tooling collapses to the
 private URL there.
 
-**pgvector:** the first migration runs `CREATE EXTENSION IF NOT EXISTS vector;`. If a fresh
-database errors with *"extension \"vector\" is not available"*, use an image or plan that ships
-pgvector (`pgvector/pgvector` locally; most managed Postgres offers it as an extension to turn on)
-and re-run. `pnpm doctor` verifies the extension independently.
-
 ### On Railway
 
 ```bash
@@ -102,9 +97,6 @@ railway run --service Postgres pnpm doctor
 > the *linked* service's variables, and once your MCP service is the linked service that means
 > `DATABASE_URL` (private, unresolvable off-platform) with **no `DATABASE_PUBLIC_URL` at all**.
 > The Postgres service carries both URLs, so name it explicitly.
-
-Railway's Postgres image ships pgvector precompiled. If it is missing, set `EXTENSIONS=vector` on
-the Postgres service and redeploy.
 
 ## 2. Google OAuth client — `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
 
@@ -167,7 +159,7 @@ metadata **exactly** — a mismatch silently breaks discovery, and a hardcoded I
 pnpm doctor
 ```
 
-Checks presence and liveness: Postgres reachable + `vector` installed + migrations applied,
+Checks presence and liveness: Postgres reachable + migrations applied,
 each Google refresh token still exchangeable, and `PUBLIC_URL` well-formed. Values are masked in
 all output.
 

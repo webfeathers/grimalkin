@@ -386,7 +386,6 @@ th{color:var(--muted);font-weight:500}
     <details><summary>Something went wrong</summary>
       <table>
         <tr><th>What you see</th><th>What to do</th></tr>
-        <tr><td><code>extension "vector" is not available</code> in the worker's logs</td><td>Click the Postgres service → Variables, add <code>EXTENSIONS</code> = <code>vector</code>, and redeploy it, then the worker.</td></tr>
         <tr><td><code>AUTH_SECRET</code> or <code>ALLOWED_SUBJECT is not set</code></td><td>A block didn't save. Open that service's Raw Editor, paste it again, and press Update Variables.</td></tr>
         <tr><td><code>ENOTFOUND</code> or a database connection error</td><td>The database isn't named <b>Postgres</b>. Rename it, or change <code>Postgres</code> in <code>DATABASE_URL</code> to its name.</td></tr>
       </table>
@@ -398,7 +397,7 @@ th{color:var(--muted);font-weight:500}
     <p class="intro">Grimalkin runs as two services from the same image: the web service you made in step 3, and a worker that keeps your calendar current. Each gets its own block of settings.</p>
     <div class="note warn" id="missingNoteDocker"><p></p></div>
     <ol class="do">
-      <li>Get a Postgres database, version 15 or newer, with the <b>pgvector</b> extension: your host's own, or Supabase, Neon or Amazon RDS. Use its direct connection string, or a session-mode pooler, not a transaction-mode one. Paste it here:
+      <li>Get a Postgres database, version 15 or newer: your host's own, or Supabase, Neon or Amazon RDS. Use its direct connection string, or a session-mode pooler, not a transaction-mode one. Paste it here:
         <div class="field">
           <label for="dbUrl">Database connection string</label>
           <input type="text" id="dbUrl" data-k="databaseUrl" data-secret class="mono" placeholder="postgres://user:password@host:5432/grimalkin" autocomplete="off" spellcheck="false">
@@ -420,7 +419,6 @@ th{color:var(--muted);font-weight:500}
     <details><summary>Something went wrong</summary>
       <table>
         <tr><th>What you see</th><th>What to do</th></tr>
-        <tr><td><code>extension "vector" is not available</code> in the worker's logs</td><td>Turn on pgvector in your database provider's settings, then restart the worker.</td></tr>
         <tr><td><code>AUTH_SECRET</code> or <code>ALLOWED_SUBJECT is not set</code></td><td>The web service is missing its block. Paste it again and redeploy.</td></tr>
         <tr><td><code>ENOTFOUND</code> in the logs</td><td>The address in the connection string doesn't resolve. Check it for a typo, and use the provider's public connection string, not one for its private network.</td></tr>
         <tr><td>The database connection times out or is refused</td><td>Your database may only accept connections from addresses it knows. Allow your host's in the database's network settings.</td></tr>

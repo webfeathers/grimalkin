@@ -162,7 +162,7 @@ const T = {
     ['DATABASE_URL', LOCAL_DB], ['NODE_ENV', 'development'], ['PUBLIC_URL', LOCAL_URL], ['AUTH_SECRET', authSecret],
     ...signInPairs(), ...googlePairs(), ['GOOGLE_REFRESH_TOKEN_WORK', mint().token], ...ownerPairs(),
   ]),
-  cmdDocker: () => 'docker run -d --name grimalkin-pg --restart unless-stopped \\\n  -e POSTGRES_PASSWORD=grimalkin -e POSTGRES_DB=grimalkin \\\n  -p 127.0.0.1:5432:5432 pgvector/pgvector:pg17',
+  cmdDocker: () => 'docker run -d --name grimalkin-pg --restart unless-stopped \\\n  -e POSTGRES_PASSWORD=grimalkin -e POSTGRES_DB=grimalkin \\\n  -p 127.0.0.1:5432:5432 postgres:17',
   cmdLocalSetup: () => 'pnpm db:migrate\npnpm doctor\npnpm build',
   cmdLocalRun: () => '# Window 1: the part Claude talks to\nPCL_ROLE=mcp node --env-file=.env dist/main.js\n\n# Window 2: the part that syncs your calendar\nPCL_ROLE=worker node --env-file=.env dist/main.js\n\n# On Windows PowerShell, start each with $env:PCL_ROLE="mcp"; (or "worker";) instead',
   mcpUrl: () => urlOr('/mcp'),

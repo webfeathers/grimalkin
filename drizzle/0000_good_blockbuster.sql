@@ -1,8 +1,3 @@
--- pgvector must exist before any vector(1536) column is created.
--- drizzle-kit does not emit extension statements; this line is hand-added and
--- must be preserved if this migration is ever regenerated.
-CREATE EXTENSION IF NOT EXISTS vector;
---> statement-breakpoint
 CREATE TABLE "entities" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"type" text NOT NULL,
@@ -12,8 +7,7 @@ CREATE TABLE "entities" (
 	"merged_into" uuid,
 	"provisional" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"tsv" "tsvector",
-	"embedding" vector(1536)
+	"tsv" "tsvector"
 );
 --> statement-breakpoint
 CREATE TABLE "episodes" (
@@ -26,8 +20,7 @@ CREATE TABLE "episodes" (
 	"ingested_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"processed_at" timestamp with time zone,
 	"dedup_hash" text NOT NULL,
-	"tsv" "tsvector",
-	"embedding" vector(1536)
+	"tsv" "tsvector"
 );
 --> statement-breakpoint
 CREATE TABLE "links" (
@@ -55,8 +48,7 @@ CREATE TABLE "observations" (
 	"invalidated_at" timestamp with time zone,
 	"invalidated_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"tsv" "tsvector",
-	"embedding" vector(1536)
+	"tsv" "tsvector"
 );
 --> statement-breakpoint
 ALTER TABLE "links" ADD CONSTRAINT "links_from_entity_entities_id_fk" FOREIGN KEY ("from_entity") REFERENCES "public"."entities"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

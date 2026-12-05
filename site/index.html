@@ -184,9 +184,9 @@ footer a{color:var(--muted)}
 <section>
   <div class="wrap">
     <h2>How it fits together</h2>
-    <p class="intro">One build, two processes. The MCP service serves the tools and handles sign-in. The worker ingests. Both share one Postgres database with pgvector.</p>
+    <p class="intro">One build, two processes. The MCP service serves the tools and handles sign-in. The worker ingests. Both share one Postgres database.</p>
 <pre class="diagram">Claude mobile  ─┐
-Claude Desktop ─┼─→  mcp service  ─→  Postgres + pgvector  ←─  worker
+Claude Desktop ─┼─→  mcp service  ─→  Postgres             ←─  worker
 Claude Code    ─┘    (MCP tools,      (episodes, entities,     (ingest + retention)
                       OAuth 2.1)       facts, links)              ↑
                                                          Calendar, Contacts</pre>
@@ -196,7 +196,7 @@ Claude Code    ─┘    (MCP tools,      (episodes, entities,     (ingest + ret
 <section id="start">
   <div class="wrap">
     <h2>Get started</h2>
-    <p class="intro">You need Node 22+, pnpm, Postgres with pgvector, a Google Cloud OAuth client and an HTTPS host. Plan on about an hour. The <a href="https://github.com/webfeathers/grimalkin/blob/main/docs/SELF-HOSTING.md">self-hosting guide</a> walks through every step, including a container deployment on any host, with steps for Railway. Or let the <a href="install.html">install wizard</a> walk you through it and write your settings for you.</p>
+    <p class="intro">You need Node 22+, pnpm, Postgres, a Google Cloud OAuth client and an HTTPS host. Plan on about an hour. The <a href="https://github.com/webfeathers/grimalkin/blob/main/docs/SELF-HOSTING.md">self-hosting guide</a> walks through every step, including a container deployment on any host, with steps for Railway. Or let the <a href="install.html">install wizard</a> walk you through it and write your settings for you.</p>
     <div class="steps">
       <div class="step"><div>
         <h3>Clone and install</h3>

@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        image: postgres:17
         env:
           POSTGRES_PASSWORD: test
           POSTGRES_DB: grimalkin_test

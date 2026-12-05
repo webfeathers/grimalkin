@@ -47,7 +47,7 @@ The name is an old word for a witch's cat, the kind of familiar that knows its k
 
 ```
 Claude mobile ─┐
-Claude Desktop ┼─→  mcp service  ─→  Postgres + pgvector  ←─  worker
+Claude Desktop ┼─→  mcp service  ─→  Postgres             ←─  worker
 Claude Code   ─┘    (MCP tools,      (episodes, entities,     (ingest + retention)
                      OAuth 2.1)       facts, links)              ↑
                                                          Calendar, Contacts
@@ -62,7 +62,7 @@ one account (`ALLOWED_SUBJECT`). Clients get two scopes:
 ## Requirements
 
 - Node 22 or newer, and pnpm
-- Postgres 15+ with the `pgvector` extension
+- Postgres 15+ (no extensions needed)
 - A Google Cloud project with an OAuth client (for sign-in and for calendar and contacts access)
 - An HTTPS host for the MCP service, since remote MCP clients need a public `https://` URL
 - Docker, only to run the full test suite locally
@@ -84,7 +84,7 @@ cp .env.example .env
 
 ### 2. Database
 
-Create a Postgres database with pgvector available and put its URL in `DATABASE_URL`. If your
+Create a Postgres database and put its URL in `DATABASE_URL`. If your
 migrations run from a laptop against a hosted database with separate private and public URLs, set
 `DATABASE_PUBLIC_URL` too; migration tooling prefers it.
 
@@ -92,7 +92,7 @@ migrations run from a laptop against a hosted database with separate private and
 pnpm db:migrate
 ```
 
-The first migration runs `CREATE EXTENSION IF NOT EXISTS vector;`. The worker also applies pending
+The worker also applies pending
 migrations when it starts, so later schema changes need no manual step.
 
 To try it on your own machine, `docker compose up --build` runs the database, the MCP service and
@@ -100,7 +100,7 @@ the worker together; see Option A in the [self-hosting guide](docs/SELF-HOSTING.
 
 #### Bring your own Postgres
 
-Any Postgres 15 or newer with pgvector works, such as Supabase, Neon or Amazon RDS. Use the direct
+Any Postgres 15 or newer works, such as Supabase, Neon or Amazon RDS. Use the direct
 connection string, or a session-mode pooler, not a transaction-mode pooler: the worker is a
 long-running process that holds its connections open for its job queue (pg-boss). This has not
 been tested against a real Supabase, Neon or RDS database yet. Details are in the
@@ -204,7 +204,7 @@ will see. A client is free to ignore that. In Claude Code you can make it stick:
 pnpm dev:mcp        # MCP service with reload
 pnpm dev:worker     # worker with reload
 pnpm typecheck
-pnpm test           # full suite; starts a loopback pgvector container (needs Docker)
+pnpm test           # full suite; starts a loopback Postgres container (needs Docker)
 pnpm test:unit      # the no-database subset
 pnpm db:generate    # regenerate migrations after editing src/store/schema.ts
 ```
@@ -212,10 +212,6 @@ pnpm db:generate    # regenerate migrations after editing src/store/schema.ts
 The database tests refuse any database that is not on loopback with `test` in its name, so they
 cannot reach a real deployment. Set `TEST_DATABASE_URL` to use your own test database instead of
 the container.
-
-`drizzle-kit generate` does not emit extension statements. If migrations are ever regenerated
-from scratch, keep the hand-added `CREATE EXTENSION IF NOT EXISTS vector;` at the top of the first
-one.
 
 ## Security model
 

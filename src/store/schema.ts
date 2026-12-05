@@ -27,13 +27,6 @@ import {
 
 // ── Postgres types Drizzle has no first-class builder for ────────────────────
 
-/** pgvector. 1536 dims = OpenAI-compatible small embedding; change with a migration. */
-const vector = customType<{ data: number[]; driverData: string }>({
-  dataType: () => 'vector(1536)',
-  toDriver: (value) => `[${value.join(',')}]`,
-  fromDriver: (value) => JSON.parse(value) as number[],
-})
-
 /** Generated tsvector for BM25-ish full-text candidate generation. */
 const tsvector = customType<{ data: string }>({
   dataType: () => 'tsvector',
@@ -116,7 +109,6 @@ export const episodes = pgTable(
     processedAt: timestamp('processed_at', { withTimezone: true }),
     dedupHash: text('dedup_hash').notNull(),
     tsv: tsvector('tsv'),
-    embedding: vector('embedding'),
   },
   (t) => [
     uniqueIndex('episodes_source_ref_idx').on(t.source, t.sourceRef),
@@ -162,7 +154,6 @@ export const entities = pgTable(
       .notNull()
       .defaultNow(),
     tsv: tsvector('tsv'),
-    embedding: vector('embedding'),
   },
   (t) => [
     index('entities_type_idx').on(t.type),
@@ -211,7 +202,6 @@ export const observations = pgTable(
       .notNull()
       .defaultNow(),
     tsv: tsvector('tsv'),
-    embedding: vector('embedding'),
   },
   (t) => [
     index('observations_entity_idx').on(t.entityId),

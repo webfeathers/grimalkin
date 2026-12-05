@@ -107,7 +107,7 @@ record(
   }
 }
 
-// ── 2. Postgres: reachable, pgvector installed, migrations applied ───────────
+// ── 2. Postgres: reachable, migrations applied ───────────
 
 const hasDb = present('DATABASE_URL') || present('DATABASE_PUBLIC_URL')
 
@@ -144,20 +144,11 @@ if (hasDb) {
     connectionTimeoutMillis: 8000,
   })
   try {
-    const ext = await pool.query(
-      `select 1 from pg_extension where extname = 'vector'`,
-    )
+    await pool.query('select 1')
     record(
       'postgres connect',
       'ok',
       'reachable',
-    )
-    record(
-      'postgres pgvector',
-      ext.rowCount ? 'ok' : 'fail',
-      ext.rowCount
-        ? 'extension installed'
-        : "extension missing — run pnpm db:migrate (needs the pgvector/pgvector image, not plain postgres)",
     )
     const tables = await pool.query(
       `select count(*)::int as n from information_schema.tables
