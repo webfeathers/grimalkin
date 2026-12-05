@@ -1,0 +1,58 @@
+# Grimalkin on your own machine: Postgres with pgvector, the MCP service and the
+# worker. See "Option A" in docs/SELF-HOSTING.md.
+#
+#   cp .env.example .env     # then fill it in, with PUBLIC_URL=http://localhost:8080
+#   docker compose up --build
+#
+# The MCP service answers on http://localhost:8080 (/healthz, /mcp), bound to
+# 127.0.0.1 only. The database is not published at all, and keeps its data in
+# the `pgdata` volume (`docker compose down -v` deletes it).
+#
+# Both services run the image from the Dockerfile, the same one a host builds.
+# This file is for one machine: for a server, see "Option B" instead.
+
+x-grimalkin: &grimalkin
+  build: .
+  env_file: .env
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_PASSWORD: grimalkin
+      POSTGRES_DB: grimalkin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d grimalkin']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Both services use the compose database, whatever .env says. NODE_ENV=production
+  # makes them use DATABASE_URL and ignore any DATABASE_PUBLIC_URL in .env.
+  mcp:
+    <<: *grimalkin
+    environment:
+      DATABASE_URL: postgres://postgres:grimalkin@db:5432/grimalkin
+      NODE_ENV: production
+      PCL_ROLE: mcp
+      PORT: '8080'
+    ports:
+      - '127.0.0.1:8080:8080'
+
+  # Applies migrations when it starts, then syncs on its schedule.
+  worker:
+    <<: *grimalkin
+    environment:
+      DATABASE_URL: postgres://postgres:grimalkin@db:5432/grimalkin
+      NODE_ENV: production
+      PCL_ROLE: worker
+
+volumes:
+  pgdata:

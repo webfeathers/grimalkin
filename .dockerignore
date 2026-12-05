@@ -1,0 +1,16 @@
+# The Dockerfile copies only what it needs, but the whole build context is sent
+# to the builder first, and on hosted builders that is someone else's machine.
+# Keep secrets and bulk out of it.
+.git
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.log
+*.swp
+*.swo
+.tmp-*
+# Employer context; see .gitignore.
+seed/*.ts
+!seed/*.example.ts

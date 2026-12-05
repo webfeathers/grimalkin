@@ -1,0 +1,83 @@
+# The same checks `pnpm test` runs on a laptop, on every pull request and on
+# main, plus a build and start of the Docker image. A host that deploys main as
+# soon as it changes (Railway does, unless its "Wait for CI" setting is on)
+# deploys before this finishes, so there it reports a bad merge rather than
+# blocking it.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: grimalkin_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d grimalkin_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # scripts/test.sh uses this instead of starting its own container, and
+      # refuses anything that is not a loopback database with "test" in its name.
+      TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/grimalkin_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm test
+
+  # The image every host runs: it builds, runs as a non-root user, serves
+  # /healthz with the commit it was built from, and exits 0 on SIGTERM (a
+  # Node PID 1 without a handler ignores it and is killed, exit 137).
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: docker build --build-arg GIT_COMMIT="$GITHUB_SHA" -t grimalkin:ci .
+      - name: runs as a non-root user
+        run: test "$(docker run --rm grimalkin:ci id -u)" != 0
+      - name: serves /healthz with its commit, and stops cleanly on SIGTERM
+        run: |
+          docker run -d --name mcp -p 127.0.0.1:8080:8080 \
+            -e PCL_ROLE=mcp -e PUBLIC_URL=http://localhost:8080 -e ALLOWED_SUBJECT=ci \
+            -e AUTH_SECRET="$(openssl rand -base64 32)" \
+            -e GOOGLE_CLIENT_ID=ci -e GOOGLE_CLIENT_SECRET=ci \
+            -e DATABASE_URL=postgres://ci:ci@127.0.0.1:1/ci \
+            grimalkin:ci
+          for _ in $(seq 1 30); do curl -s localhost:8080/healthz >/dev/null && break; sleep 1; done
+          body="$(curl -s localhost:8080/healthz)"
+          echo "$body"
+          # No database here, so ok is false (503). The point is that the image
+          # starts and reports the commit it was built from.
+          echo "$body" | jq -e --arg c "${GITHUB_SHA::7}" '.commit == $c and .ok == false'
+          docker stop -t 10 mcp
+          test "$(docker inspect -f '{{.State.ExitCode}}' mcp)" = 0
+      - name: container logs
+        if: always()
+        run: docker logs mcp || true

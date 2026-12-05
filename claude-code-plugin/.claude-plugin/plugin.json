@@ -1,0 +1,7 @@
+{
+  "name": "grimalkin-guard",
+  "description": "Makes Claude Code load your Grimalkin rules before it sends a message, an email, a pull request or an issue, and refuses the calls you have said must never happen.",
+  "version": "0.1.0",
+  "author": { "name": "webfeathers" },
+  "license": "MIT"
+}

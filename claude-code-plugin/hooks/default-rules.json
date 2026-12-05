@@ -1,0 +1,59 @@
+{
+  "kinds": [
+    {
+      "kind": "slack-message",
+      "tool": "slack_(send_message|schedule_message|send_message_draft)$"
+    },
+    {
+      "kind": "slack-dm",
+      "tool": "slack_(send_message|schedule_message|send_message_draft)$",
+      "when": {
+        "channel_id": {
+          "matches": "^[DUW]"
+        }
+      }
+    },
+    {
+      "kind": "email",
+      "tool": "__(create_draft|update_draft|send_message|send_email|send_draft|reply|forward)$",
+      "input_any": [
+        "to",
+        "cc",
+        "bcc",
+        "subject",
+        "body",
+        "draftId",
+        "draft_id",
+        "threadId",
+        "thread_id",
+        "messageId",
+        "message_id"
+      ]
+    },
+    {
+      "kind": "pull-request",
+      "bash": [
+        "gh",
+        "pr",
+        "create"
+      ]
+    },
+    {
+      "kind": "pull-request",
+      "tool": "__create_pull_request$"
+    },
+    {
+      "kind": "issue",
+      "bash": [
+        "gh",
+        "issue",
+        "create"
+      ]
+    },
+    {
+      "kind": "issue",
+      "tool": "__create_issue$"
+    }
+  ],
+  "blocks": []
+}

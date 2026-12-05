@@ -1,0 +1,14 @@
+{
+  "name": "grimalkin",
+  "description": "Claude Code plugins for Grimalkin, the self-hosted memory and context layer.",
+  "owner": {
+    "name": "webfeathers"
+  },
+  "plugins": [
+    {
+      "name": "grimalkin-guard",
+      "description": "Load your Grimalkin rules before an outward action in Claude Code, and refuse the calls you have said must never happen.",
+      "source": "./claude-code-plugin"
+    }
+  ]
+}

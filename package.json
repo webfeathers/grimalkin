@@ -1,0 +1,46 @@
+{
+  "name": "grimalkin",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@11.2.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "bash scripts/test.sh",
+    "test:unit": "bash scripts/test.sh --unit",
+    "dev:mcp": "node --watch --experimental-strip-types src/mcp/server.ts",
+    "dev:worker": "node --watch --experimental-strip-types src/worker/index.ts",
+    "start": "node dist/main.js",
+    "start:mcp": "node dist/mcp/server.js",
+    "start:worker": "node dist/worker/index.js",
+    "doctor": "node --env-file-if-exists=.env --experimental-strip-types src/ops/doctor.ts",
+    "mint:google": "node --env-file-if-exists=.env --experimental-strip-types src/ops/mint-google-token.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "auth:signout": "node --env-file-if-exists=.env --experimental-strip-types src/ops/sign-out.ts",
+    "seed": "node --env-file-if-exists=.env --experimental-strip-types src/ops/seed.ts"
+  },
+  "dependencies": {
+    "@hono/mcp": "^0.3.6",
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "jose": "^6.2.19",
+    "pg": "^8.23.1",
+    "pg-boss": "^12.40.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3"
+  }
+}
