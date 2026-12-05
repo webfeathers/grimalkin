@@ -13,11 +13,8 @@ import { oauthRefreshTokens } from '../store/schema.ts'
 import { normalizeScope } from './scopes.ts'
 import { ALLOWED_SUBJECT, ISSUER, RESOURCE, TTL } from './config.ts'
 
-// `BETTER_AUTH_SECRET` is the historical name from when this was going to be
-// built on better-auth. Accept either so an existing .env keeps working.
-const secretRaw =
-  process.env.AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET ?? ''
-if (!secretRaw) throw new Error('AUTH_SECRET (or BETTER_AUTH_SECRET) is not set')
+const secretRaw = process.env.AUTH_SECRET ?? ''
+if (!secretRaw) throw new Error('AUTH_SECRET is not set')
 
 /**
  * This one secret signs every access token, and also the authorize-request

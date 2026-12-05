@@ -35,7 +35,6 @@ export async function upsertEpisodes(rows: NewEpisode[]): Promise<{
         occurredAt: sql`excluded.occurred_at`,
         kind: sql`excluded.kind`,
         dedupHash: sql`excluded.dedup_hash`,
-        processedAt: sql`null`,
       },
       // Only touch the row when the content actually differs.
       setWhere: sql`${episodes.dedupHash} is distinct from excluded.dedup_hash`,

@@ -146,7 +146,6 @@ your email — email is mutable, `sub` is not.
 ```bash
 openssl rand -base64 32   # → AUTH_SECRET (signs tokens and the OAuth state cookie)
 ```
-`BETTER_AUTH_SECRET` is accepted as a legacy alias.
 
 `PUBLIC_URL` is the public HTTPS origin of the MCP service. It must match the `issuer` in the AS
 metadata **exactly** — a mismatch silently breaks discovery, and a hardcoded IP breaks it outright.

@@ -198,6 +198,13 @@ The server also tells each client, on connect, to call `rules_for` before an act
 will see. A client is free to ignore that. In Claude Code you can make it stick: see
 [Claude Code guard](claude-code-plugin/README.md).
 
+### Optional: seed your own context
+
+To start with context you already know (your team, your vocabulary, how your work runs), copy
+`seed/work.example.ts` to `seed/work.ts`, fill it in and run `pnpm seed`. The entries become
+searchable source material; a session turns the ones that matter into facts with `remember`.
+`seed/work.ts` is gitignored, and re-running the import is harmless.
+
 ## Development
 
 ```bash

@@ -10,10 +10,6 @@ packages:
 # build script rather than execute one we don't need.
 allowBuilds:
   esbuild: false
-minimumReleaseAgeExclude:
-  - '@anthropic-ai/sdk@0.115.0'
-  - hono@4.12.32
-  - pg-boss@12.26.3
 
 # drizzle-kit still pulls esbuild 0.18 through the retired @esbuild-kit loader,
 # and that release carries a dev-server advisory (GHSA-67mh-4wv8-2f99). Nothing

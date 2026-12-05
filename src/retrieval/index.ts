@@ -655,9 +655,8 @@ export interface EpisodeHit {
 /**
  * Full-text over the raw episode body.
  *
- * The schema's `tsv` column is never populated, so reading it would match
- * nothing. This expression is the one `episodes_body_fts_idx` indexes, so the
- * search uses that index instead of scanning.
+ * This expression is the one `episodes_body_fts_idx` indexes, so the search
+ * uses that index instead of scanning.
  */
 const bodyTsv = sql`to_tsvector('english', ${episodes.body}::text)`
 

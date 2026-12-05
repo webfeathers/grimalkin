@@ -28,7 +28,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { SignJWT, jwtVerify } from 'jose'
 import { and, eq, isNull, gt } from 'drizzle-orm'
 import { db } from '../store/index.ts'
-import { oauthCodes, oauthConsents } from '../store/schema.ts'
+import { oauthCodes } from '../store/schema.ts'
 import {
   ALLOWED_SUBJECT,
   ISSUER,
@@ -367,13 +367,6 @@ oauth.get(provider.callbackPath, async (c) => {
       403,
     )
   }
-
-  // Record the approval only now, with the owner signed in. Written any
-  // earlier, it would be a database row any anonymous visitor could create.
-  await db
-    .insert(oauthConsents)
-    .values({ clientId: pending.client_id, clientMetadata: { client_name: pending.client_name } })
-    .onConflictDoNothing()
 
   const authCode = randomBytes(32).toString('base64url')
   await db.insert(oauthCodes).values({

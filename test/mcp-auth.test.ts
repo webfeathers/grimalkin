@@ -345,7 +345,7 @@ test('tokens for anyone but the owner are refused, and a weak signing secret sto
   const { spawnSync } = await import('node:child_process')
   const start = (secret: string) => spawnSync(process.execPath,
     ['--experimental-strip-types', '-e', "await import('./src/mcp/tokens.ts'); process.exit(0)"],
-    { env: { ...process.env, AUTH_SECRET: secret, BETTER_AUTH_SECRET: '' }, encoding: 'utf8' })
+    { env: { ...process.env, AUTH_SECRET: secret }, encoding: 'utf8' })
   const weak = start('changeme')
   assert.notEqual(weak.status, 0)
   assert.match(weak.stderr, /AUTH_SECRET is too short/)

@@ -22,15 +22,7 @@ import {
   integer,
   index,
   uniqueIndex,
-  customType,
 } from 'drizzle-orm/pg-core'
-
-// ── Postgres types Drizzle has no first-class builder for ────────────────────
-
-/** Generated tsvector for BM25-ish full-text candidate generation. */
-const tsvector = customType<{ data: string }>({
-  dataType: () => 'tsvector',
-})
 
 // ── Enumerated vocabularies ──────────────────────────────────────────────────
 // Kept as TS unions + text columns rather than PG enums: adding a source or an
@@ -101,19 +93,11 @@ export const episodes = pgTable(
     ingestedAt: timestamp('ingested_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
-    /**
-     * Set when the deriver consumed the episode. The deriver was removed on
-     * 2026-09-10, so nothing writes this now; the column is kept to avoid a
-     * migration and because existing values record what was derived.
-     */
-    processedAt: timestamp('processed_at', { withTimezone: true }),
     dedupHash: text('dedup_hash').notNull(),
-    tsv: tsvector('tsv'),
   },
   (t) => [
     uniqueIndex('episodes_source_ref_idx').on(t.source, t.sourceRef),
     index('episodes_occurred_at_idx').on(t.occurredAt),
-    index('episodes_unprocessed_idx').on(t.processedAt),
     // Matches the expression `searchEpisodes` filters on, so full-text search
     // reads the index instead of tokenising every stored body per query.
     index('episodes_body_fts_idx').using('gin', sql`to_tsvector('english', ${t.body}::text)`),
@@ -153,7 +137,6 @@ export const entities = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
-    tsv: tsvector('tsv'),
   },
   (t) => [
     index('entities_type_idx').on(t.type),
@@ -201,7 +184,6 @@ export const observations = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
-    tsv: tsvector('tsv'),
   },
   (t) => [
     index('observations_entity_idx').on(t.entityId),
@@ -266,106 +248,11 @@ export const syncState = pgTable('sync_state', {
   lastError: text('last_error'),
 })
 
-// ── Retired tables ───────────────────────────────────────────────────────────
-// `derivation_runs`, `provider_spend_reservations` and `memory_proposals`
-// belonged to the shadow deriver and the reviewed-memory path, both removed on
-// 2026-11-21. NO CODE IN THIS REPO READS OR WRITES THEM. They stay defined so
-// the tables are documented where the schema lives and so drizzle-kit does not
-// generate a DROP: something outside the repo may still read them, and their
-// rows are the only record of what the deriver saw. `memory_proposals` held no
-// approved row at removal, so no live fact depends on it.
-
-export const DERIVATION_STATES = [
-  'pending',
-  'succeeded',
-  'held',
-  'rejected',
-  'failed',
-] as const
-export type DerivationState = (typeof DERIVATION_STATES)[number]
-
-/**
- * One immutable audit envelope per episode version and pipeline version.
- * Candidate details stay JSON because they are evidence about a run, not a
- * second canonical memory model. The shadow milestone never writes an
- * observation; `createdObservationIds` exists for the later, explicit rollout.
- */
-export const derivationRuns = pgTable(
-  'derivation_runs',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    episodeId: uuid('episode_id')
-      .notNull()
-      .references(() => episodes.id, { onDelete: 'cascade' }),
-    contentHash: text('content_hash').notNull(),
-    pipelineVersion: text('pipeline_version').notNull(),
-    state: text('state').$type<DerivationState>().notNull().default('pending'),
-    scopeDecision: jsonb('scope_decision'),
-    extractorProvider: text('extractor_provider'),
-    extractorModel: text('extractor_model'),
-    candidates: jsonb('candidates').notNull().default([]),
-    baselineDecisions: jsonb('baseline_decisions').notNull().default([]),
-    jevProvider: text('jev_provider'),
-    jevModel: text('jev_model'),
-    jevResult: jsonb('jev_result'),
-    jevSkipReason: text('jev_skip_reason'),
-    usage: jsonb('usage'),
-    totalCostUsd: real('total_cost_usd').notNull().default(0),
-    errorClass: text('error_class'),
-    errorMessage: text('error_message'),
-    retryCount: integer('retry_count').notNull().default(0),
-    createdObservationIds: uuid('created_observation_ids').array().notNull().default([]),
-    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
-    completedAt: timestamp('completed_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    uniqueIndex('derivation_runs_key_idx').on(
-      t.episodeId,
-      t.contentHash,
-      t.pipelineVersion,
-    ),
-    index('derivation_runs_state_idx').on(t.state),
-    index('derivation_runs_created_at_idx').on(t.createdAt),
-  ],
-)
-
-/** Durable, conservative reservations make the shared provider budget atomic. */
-export const providerSpendReservations = pgTable(
-  'provider_spend_reservations',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    provider: text('provider').notNull(),
-    amountUsd: real('amount_usd').notNull(),
-    reservedAt: timestamp('reserved_at', { withTimezone: true }).notNull().defaultNow(),
-    reconciledAt: timestamp('reconciled_at', { withTimezone: true }),
-  },
-  (t) => [index('provider_spend_reservations_reserved_at_idx').on(t.reservedAt)],
-)
-
 // ── OAuth authorization-server state ─────────────────────────────────────────
 // The MCP service is its own authorization server.
 // There is deliberately no user table: the "user database" is ALLOWED_SUBJECT,
-// one env var, compared against the Google `sub`. These three tables are the
+// one env var, compared against the Google `sub`. These two tables are the
 // entire persistent auth surface.
-
-/**
- * Per-client consent. The confused-deputy mitigation is a genuine MUST here:
- * we hold a static client_id at Google while accepting arbitrary MCP clients,
- * which is exactly the vulnerable configuration the MCP spec names. A row here
- * means the human approved *this* client_id — recorded only after approval.
- */
-export const oauthConsents = pgTable(
-  'oauth_consents',
-  {
-    clientId: text('client_id').primaryKey(),
-    /** Snapshot of the CIMD document we resolved the client from, for audit. */
-    clientMetadata: jsonb('client_metadata'),
-    approvedAt: timestamp('approved_at', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-)
 
 /** Authorization codes. Single-use, short-lived, PKCE-bound. */
 export const oauthCodes = pgTable(
@@ -410,53 +297,6 @@ export const oauthRefreshTokens = pgTable(
 export type Episode = typeof episodes.$inferSelect
 export type NewEpisode = typeof episodes.$inferInsert
 export type Entity = typeof entities.$inferSelect
-export type NewEntity = typeof entities.$inferInsert
 export type Observation = typeof observations.$inferSelect
-export type NewObservation = typeof observations.$inferInsert
-export type Link = typeof links.$inferSelect
-export type NewLink = typeof links.$inferInsert
 export type SyncState = typeof syncState.$inferSelect
 
-
-/** Immutable review payload; only the review decision/receipt changes. No automatic promotion. */
-export interface MemoryEvidence {
-  connector?: Record<string, unknown>
-  sourceUrl?: string
-  observedAt?: string
-  commitSha?: string | null
-  provenance: 'client_asserted' | 'client_reported_external' | 'client_reported_connector' | 'ingested_source'
-  reportedBy: string | null
-  episodeId: string
-  source: Source
-  sourceRef: string
-  contentHash: string
-  quote: string
-  attributedTo: string
-  occurredAt: string
-}
-export const memoryProposals = pgTable('memory_proposals', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  requestKey: text('request_key').notNull(),
-  payloadHash: text('payload_hash').notNull(),
-  entityId: uuid('entity_id').notNull().references(() => entities.id, { onDelete: 'cascade' }),
-  statement: text('statement').notNull(),
-  category: text('category').$type<'state' | 'attribute' | 'event'>().notNull(),
-  validFrom: timestamp('valid_from', { withTimezone: true }).notNull(),
-  evidence: jsonb('evidence').$type<MemoryEvidence[]>().notNull(),
-  supersedes: uuid('supersedes').array().notNull().default([]),
-  derivationRunId: uuid('derivation_run_id'),
-  candidateIndex: integer('candidate_index'),
-  state: text('state').$type<'pending' | 'approved' | 'rejected'>().notNull().default('pending'),
-  observationId: uuid('observation_id'),
-  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
-  reviewNote: text('review_note'),
-  reviewedBy: text('reviewed_by'),
-  policyReceipt: jsonb('policy_receipt').$type<Record<string, unknown>>(),
-  confirmationMethod: text('confirmation_method').$type<'client_attested_owner_confirmation' | 'delegated_connector_policy'>(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [
-  uniqueIndex('memory_proposals_request_key_idx').on(t.requestKey),
-  uniqueIndex('memory_proposals_candidate_idx').on(t.derivationRunId, t.candidateIndex),
-  index('memory_proposals_state_idx').on(t.state, t.createdAt),
-  index('memory_proposals_observation_idx').on(t.observationId),
-])
