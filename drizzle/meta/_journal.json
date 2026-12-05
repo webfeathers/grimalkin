@@ -99,6 +99,13 @@
       "when": 1796491426152,
       "tag": "0013_drop_embedding_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796494926072,
+      "tag": "0014_drop_deriver_leftovers",
+      "breakpoints": true
     }
   ]
 }
