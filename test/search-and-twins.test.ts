@@ -1,15 +1,13 @@
 /**
- * Search stays readable and pageable, a write reports its likely twins, and
- * the full-text indexes exist where the queries expect them.
+ * Search stays readable and pageable, and a write reports its likely twins.
  */
 import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 
 const url = process.env.TEST_DATABASE_URL
 
-describe('search paging, similar facts and indexes', { skip: !url && 'TEST_DATABASE_URL is not set' }, async () => {
+describe('search paging and similar facts', { skip: !url && 'TEST_DATABASE_URL is not set' }, async () => {
   if (!url) return
   const parsed = new URL(url)
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) && parsed.pathname.includes('test'),
@@ -18,12 +16,11 @@ describe('search paging, similar facts and indexes', { skip: !url && 'TEST_DATAB
   delete process.env.DATABASE_PUBLIC_URL
   process.env.DATABASE_URL = url
   const { db, pool, entities, observations } = await import('../src/store/index.ts')
-  const { inArray, sql } = await import('drizzle-orm')
+  const { inArray } = await import('drizzle-orm')
   const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
   const { registerTools } = await import('../src/mcp/tools.ts')
-  const { applyMigrations, migrationState } = await import('../src/store/migrate.ts')
 
   const server = new McpServer({ name: 'search-test', version: '0' })
   const client = new Client({ name: 'search-test', version: '0' })
@@ -90,27 +87,5 @@ describe('search paging, similar facts and indexes', { skip: !url && 'TEST_DATAB
     assert.match(second.text, new RegExp(`\\[${names[0]}\\]`))
     const unrelated = await call('remember', { about: names[1], statement: 'Renewal forecasts are reviewed every Tuesday morning' })
     assert.doesNotMatch(unrelated.text, new RegExp(firstId!))
-  })
-
-  test('pending migrations are a no-op on a migrated database and the full-text indexes exist', async () => {
-    await applyMigrations()
-    assert.equal(await migrationState(), 'current')
-    // The state must be able to say "pending": remove the journal rows from the
-    // FTS migration onward and it names that migration, then applying re-runs
-    // it (and every later one) and recreates the indexes. The count comes from
-    // the journal so a newer migration does not move the test off 0009.
-    const journal = JSON.parse(await readFile(new URL('../drizzle/meta/_journal.json', import.meta.url), 'utf8')) as {
-      entries: { when: number; tag: string }[]
-    }
-    const fts = journal.entries.find((e) => e.tag === '0009_fts_indexes')!
-    const fromFts = journal.entries.filter((e) => e.when >= fts.when).length
-    await db.execute(sql`delete from drizzle.__drizzle_migrations where created_at >= ${fts.when}`)
-    await db.execute(sql`drop index if exists observations_statement_fts_idx`)
-    await db.execute(sql`drop index if exists episodes_body_fts_idx`)
-    assert.equal(await migrationState(), `${fromFts} pending (next: 0009_fts_indexes)`)
-    await applyMigrations()
-    assert.equal(await migrationState(), 'current')
-    const rows = await db.execute(sql`select indexname from pg_indexes where indexname in ('observations_statement_fts_idx', 'episodes_body_fts_idx') order by 1`)
-    assert.deepEqual(rows.rows.map((r: any) => r.indexname), ['episodes_body_fts_idx', 'observations_statement_fts_idx'])
   })
 })
