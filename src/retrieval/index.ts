@@ -384,14 +384,13 @@ export interface AssembleOptions {
  */
 function topicFilter(topic: string) {
   const terms = topic.split(/\s+/).filter(Boolean)
-  const tsv = sql`to_tsvector('english', ${observations.statement})`
   const tsquery = sql`plainto_tsquery('english', ${topic})`
   return {
     match: or(
-      sql`${tsv} @@ ${tsquery}`,
+      sql`${statementTsv} @@ ${tsquery}`,
       and(...terms.map((t) => sql`${observations.statement} ILIKE ${'%' + t + '%'}`)),
     ),
-    rank: sql<number>`ts_rank_cd(${tsv}, ${tsquery})`,
+    rank: sql<number>`ts_rank_cd(${statementTsv}, ${tsquery})`,
   }
 }
 
@@ -654,15 +653,11 @@ export interface EpisodeHit {
 }
 
 /**
- * Full-text over the raw episode body, computed at query time.
+ * Full-text over the raw episode body.
  *
- * The schema declares a `tsv` column, but nothing populates it yet — no
- * trigger, no generated column, and neither ingest nor the deriver writes it.
- * Reading that column would therefore match nothing at all, silently. Computing
- * `to_tsvector` per row is a sequential scan, which is entirely fine at
- * personal scale (hundreds of episodes); when the column is eventually filled
- * by a migration, swap this expression for it and the query plan improves
- * without the results changing.
+ * The schema's `tsv` column is never populated, so reading it would match
+ * nothing. This expression is the one `episodes_body_fts_idx` indexes, so the
+ * search uses that index instead of scanning.
  */
 const bodyTsv = sql`to_tsvector('english', ${episodes.body}::text)`
 
@@ -786,6 +781,21 @@ export interface FactHit {
   matchedBy: 'full-text' | 'substring'
 }
 
+
+/** The columns every fact hit carries, in one place so the passes cannot drift. */
+const factHitCols = {
+  id: observations.id,
+  entityId: observations.entityId,
+  entityName: entities.canonicalName,
+  statement: observations.statement,
+  category: observations.category,
+  confidence: observations.confidence,
+  createdAt: observations.createdAt,
+}
+
+/** Matches the expression index on observations.statement, so these reads use it. */
+const statementTsv = sql`to_tsvector('english', ${observations.statement})`
+
 /**
  * Search the stored beliefs themselves, across every entity.
  *
@@ -809,24 +819,14 @@ export async function searchFacts(query: string, limit: number, offset = 0): Pro
     isNull(observations.invalidatedAt),
     or(isNull(observations.validTo), gte(observations.validTo, sql`now()`)),
   )
-  const cols = {
-    id: observations.id,
-    entityId: observations.entityId,
-    entityName: entities.canonicalName,
-    statement: observations.statement,
-    category: observations.category,
-    confidence: observations.confidence,
-    createdAt: observations.createdAt,
-  }
-  const tsv = sql`to_tsvector('english', ${observations.statement})`
   const tsquery = sql`plainto_tsquery('english', ${q})`
-  const rank = sql<number>`ts_rank_cd(${tsv}, ${tsquery})`
+  const rank = sql<number>`ts_rank_cd(${statementTsv}, ${tsquery})`
 
   const fts = await db
-    .select(cols)
+    .select(factHitCols)
     .from(observations)
     .innerJoin(entities, eq(entities.id, observations.entityId))
-    .where(and(live, sql`${tsv} @@ ${tsquery}`))
+    .where(and(live, sql`${statementTsv} @@ ${tsquery}`))
     .orderBy(desc(rank), desc(observations.createdAt), asc(observations.id))
     .limit(limit)
   const hits: FactHit[] = fts.map((r) => ({ ...r, matchedBy: 'full-text' as const }))
@@ -834,7 +834,7 @@ export async function searchFacts(query: string, limit: number, offset = 0): Pro
 
   const seen = new Set(hits.map((h) => h.id))
   const substring = await db
-    .select(cols)
+    .select(factHitCols)
     .from(observations)
     .innerJoin(entities, eq(entities.id, observations.entityId))
     .where(and(live, ...terms.map((t) => sql`${observations.statement} ILIKE ${'%' + t + '%'}`)))
@@ -867,22 +867,13 @@ const SIMILAR_FLOOR = 0.35
 export async function similarFacts(statement: string, excludeId: string, limit = 3): Promise<(FactHit & { score: number })[]> {
   const words = [...tokens(statement)].slice(0, 16)
   if (!words.length) return []
-  const tsv = sql`to_tsvector('english', ${observations.statement})`
   const tsquery = sql`to_tsquery('english', ${words.join(' | ')})`
   const rows = await db
-    .select({
-      id: observations.id,
-      entityId: observations.entityId,
-      entityName: entities.canonicalName,
-      statement: observations.statement,
-      category: observations.category,
-      confidence: observations.confidence,
-      createdAt: observations.createdAt,
-    })
+    .select(factHitCols)
     .from(observations)
     .innerJoin(entities, eq(entities.id, observations.entityId))
-    .where(and(live, sql`${tsv} @@ ${tsquery}`, sql`${observations.id} <> ${excludeId}`))
-    .orderBy(desc(sql`ts_rank_cd(${tsv}, ${tsquery})`), asc(observations.id))
+    .where(and(live, sql`${statementTsv} @@ ${tsquery}`, sql`${observations.id} <> ${excludeId}`))
+    .orderBy(desc(sql`ts_rank_cd(${statementTsv}, ${tsquery})`), asc(observations.id))
     .limit(12)
   return rows
     .map((r) => ({ ...r, matchedBy: 'full-text' as const, score: similarity(r.statement, statement) }))

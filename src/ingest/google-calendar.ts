@@ -15,8 +15,8 @@
 import type { Connector, SyncBatch } from './types.ts'
 import type { NewEpisode, Source } from '../store/schema.ts'
 import { contentHash } from '../store/repo.ts'
+import { googleAccessToken } from './google-token.ts'
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
 
 interface GEvent {
@@ -32,30 +32,6 @@ interface GEvent {
   hangoutLink?: string
   recurringEventId?: string
   updated?: string
-}
-
-async function accessToken(): Promise<string> {
-  const refresh = process.env.GOOGLE_REFRESH_TOKEN_WORK
-  if (!refresh) throw new Error('GOOGLE_REFRESH_TOKEN_WORK is not set')
-
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID!,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-      refresh_token: refresh,
-      grant_type: 'refresh_token',
-    }),
-  })
-  const body = (await res.json()) as { access_token?: string; error?: string }
-  if (!res.ok || !body.access_token) {
-    // invalid_grant here is the signature of the External+Testing 7-day
-    // revocation. It should not happen on an Internal app — if it does, the
-    // Audience setting has been changed.
-    throw new Error(`Google token refresh failed: ${body.error ?? res.status}`)
-  }
-  return body.access_token
 }
 
 async function listCalendars(token: string) {
@@ -178,7 +154,7 @@ export const googleCalendar: Connector = {
   source: 'gcal_work',
 
   async sync(since: Date): Promise<SyncBatch> {
-    const token = await accessToken()
+    const token = await googleAccessToken()
     const calendars = await listCalendars(token)
     const episodes: NewEpisode[] = []
     const cancelled: string[] = []
@@ -207,16 +183,4 @@ export const googleCalendar: Connector = {
     }
     return { episodes, cancelled }
   },
-}
-
-/** Exposed for the ops probe so we can list calendars without syncing. */
-export async function describeCalendars() {
-  const token = await accessToken()
-  const cals = await listCalendars(token)
-  return cals.map((c) => ({
-    id: c.id,
-    summary: c.summary,
-    attributedTo: c.primary ? 'gcal_work' : 'gcal_personal',
-    skipped: c.id.endsWith('group.v.calendar.google.com'),
-  }))
 }

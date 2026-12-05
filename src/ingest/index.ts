@@ -79,9 +79,3 @@ export async function runSync(connector: Connector): Promise<SyncResult> {
     }
   }
 }
-
-export async function runAllSyncs(): Promise<SyncResult[]> {
-  const results: SyncResult[] = []
-  for (const c of connectors) results.push(await runSync(c))
-  return results
-}
