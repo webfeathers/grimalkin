@@ -420,9 +420,8 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       // The structured copy drops what every row repeats or leaves empty: the
       // entity id (it is on `entity`), the never-populated search columns, and
       // null or empty fields. 200 rows used to overflow the tool result limit.
-      const slimRow = ({ tsv: _t, entityId: _id, ...row }: (typeof rows)[number]) => dropEmpty(row)
-      const { tsv: _t, ...entityRow } = entity
-      return { ...text(rendered), structuredContent: JSON.parse(JSON.stringify({ entity: dropEmpty(entityRow), total, offset, observations: rows.map(slimRow) })) }
+      const slimRow = ({ entityId: _id, ...row }: (typeof rows)[number]) => dropEmpty(row)
+      return { ...text(rendered), structuredContent: JSON.parse(JSON.stringify({ entity: dropEmpty(entity), total, offset, observations: rows.map(slimRow) })) }
     },
   )
 

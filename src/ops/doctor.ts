@@ -78,24 +78,12 @@ if (provider === 'oidc' && present('OIDC_ISSUER')) {
   }
 }
 
-// The signing secret goes by two names, and src/mcp/tokens.ts accepts either:
-// AUTH_SECRET is the documented one, BETTER_AUTH_SECRET the legacy alias. Check
-// what the code reads, or a setup that follows .env.example fails here while
-// working fine.
-record(
-  'env AUTH_SECRET',
-  present('AUTH_SECRET') || present('BETTER_AUTH_SECRET') ? 'ok' : 'fail',
-  present('AUTH_SECRET')
-    ? 'set'
-    : present('BETTER_AUTH_SECRET')
-      ? 'set (as legacy BETTER_AUTH_SECRET)'
-      : 'missing (AUTH_SECRET or BETTER_AUTH_SECRET)',
-)
+record('env AUTH_SECRET', present('AUTH_SECRET') ? 'ok' : 'fail', present('AUTH_SECRET') ? 'set' : 'missing')
 
 // Present is not enough for this one: the MCP service refuses to start on a
 // short secret (src/mcp/tokens.ts), so say so here rather than at deploy time.
 {
-  const secret = process.env.AUTH_SECRET ?? process.env.BETTER_AUTH_SECRET ?? ''
+  const secret = process.env.AUTH_SECRET ?? ''
   if (secret) {
     record(
       'AUTH_SECRET strength',

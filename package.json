@@ -16,13 +16,10 @@
     "dev:mcp": "node --watch --experimental-strip-types src/mcp/server.ts",
     "dev:worker": "node --watch --experimental-strip-types src/worker/index.ts",
     "start": "node dist/main.js",
-    "start:mcp": "node dist/mcp/server.js",
-    "start:worker": "node dist/worker/index.js",
     "doctor": "node --env-file-if-exists=.env --experimental-strip-types src/ops/doctor.ts",
     "mint:google": "node --env-file-if-exists=.env --experimental-strip-types src/ops/mint-google-token.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio",
     "auth:signout": "node --env-file-if-exists=.env --experimental-strip-types src/ops/sign-out.ts",
     "seed": "node --env-file-if-exists=.env --experimental-strip-types src/ops/seed.ts"
   },

@@ -117,12 +117,11 @@ describe('retrieval relevance and response size', { skip: !url && 'TEST_DATABASE
 
     const know = await call('what_do_you_know', { about: big!.canonicalName, limit: 2 })
     for (const o of know.data.observations) {
-      for (const key of ['tsv', 'entityId', 'review', 'invalidatedAt', 'validTo', 'sourceEpisodeIds']) {
+      for (const key of ['entityId', 'review', 'invalidatedAt', 'validTo', 'sourceEpisodeIds']) {
         assert.ok(!(key in o), `${key} should be omitted when empty`)
       }
       assert.ok(o.id && o.statement && o.category && o.validFrom)
     }
-    assert.ok(!('tsv' in know.data.entity))
     assert.equal(know.data.total, 302)
   })
 
