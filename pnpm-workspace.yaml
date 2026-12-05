@@ -14,3 +14,10 @@ minimumReleaseAgeExclude:
   - '@anthropic-ai/sdk@0.115.0'
   - hono@4.12.32
   - pg-boss@12.26.3
+
+# drizzle-kit still pulls esbuild 0.18 through the retired @esbuild-kit loader,
+# and that release carries a dev-server advisory (GHSA-67mh-4wv8-2f99). Nothing
+# here runs that dev server, but the open alert makes Dependabot's update job
+# fail on every push. Pinning this one path to a patched release clears it.
+overrides:
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0
