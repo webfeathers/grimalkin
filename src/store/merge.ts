@@ -110,11 +110,3 @@ export async function mergeEntities(
   })
 }
 
-/** Entities the resolver could not confidently place — the correction queue. */
-export async function provisionalEntities() {
-  return db
-    .select()
-    .from(entities)
-    .where(sql`${entities.provisional} is not null and ${entities.mergedInto} is null`)
-}
-

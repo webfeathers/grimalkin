@@ -22,7 +22,3 @@ export const QUEUES = {
   /** Daily retention sweep over dead OAuth rows. */
   prune: 'prune',
 } as const
-
-export interface SyncJob {
-  source: string
-}

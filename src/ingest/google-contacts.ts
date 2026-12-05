@@ -18,8 +18,8 @@
 import type { Connector, SyncBatch } from './types.ts'
 import type { NewEpisode } from '../store/schema.ts'
 import { contentHash } from '../store/repo.ts'
+import { googleAccessToken } from './google-token.ts'
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://people.googleapis.com/v1'
 
 /** Only what helps identify a person. Deliberately not everything available. */
@@ -43,27 +43,6 @@ interface GPerson {
   relations?: { person?: string; type?: string }[]
   biographies?: { value?: string }[]
   metadata?: { sources?: { updateTime?: string }[] }
-}
-
-async function accessToken(): Promise<string> {
-  const refresh = process.env.GOOGLE_REFRESH_TOKEN_WORK
-  if (!refresh) throw new Error('GOOGLE_REFRESH_TOKEN_WORK is not set')
-
-  const res = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID!,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-      refresh_token: refresh,
-      grant_type: 'refresh_token',
-    }),
-  })
-  const body = (await res.json()) as { access_token?: string; error?: string }
-  if (!res.ok || !body.access_token) {
-    throw new Error(`Google token refresh failed: ${body.error ?? res.status}`)
-  }
-  return body.access_token
 }
 
 function toEpisode(p: GPerson): NewEpisode | null {
@@ -106,7 +85,7 @@ export const googleContacts: Connector = {
   source: 'google_contacts',
 
   async sync(): Promise<SyncBatch> {
-    const token = await accessToken()
+    const token = await googleAccessToken()
     const out: NewEpisode[] = []
     let pageToken: string | undefined
 

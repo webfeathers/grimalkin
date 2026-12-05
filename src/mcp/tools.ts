@@ -165,6 +165,14 @@ const BRIEF_UNRELATED_ANTICIPATIONS = 3
 const HOLLOW_RECENT_DAYS = 7
 
 export function registerTools(server: McpServer, scope: string, reviewer = 'authenticated-owner', writeAuthChallenge?: string) {
+  /**
+   * Wraps the handler of every tool that changes memory. The scope check runs
+   * first and a read-only connection gets the re-authorisation challenge, so a
+   * new write tool cannot ship without it.
+   */
+  const writing = <A extends unknown[], R>(handler: (...args: A) => R) =>
+    (...args: A) => writeDenied(scope, writeAuthChallenge) ?? handler(...args)
+
   // ── request_memory_write_access ────────────────────────────────────────────
   // The one way a read-only connection asks for write scope: the denial carries
   // the OAuth challenge, and the client runs the consent flow from it.
@@ -175,12 +183,10 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
     outputSchema: { reporter: z.string(), grantedScopes: z.array(z.string()), writeScopeGranted: z.literal(true) },
     _meta: oauthToolMeta('write'),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async () => {
-    const denied = writeDenied(scope, writeAuthChallenge)
-    if (denied) return denied
+  }, writing(async () => {
     const value = { reporter: reviewer, grantedScopes: scope.split(/\s+/).filter(Boolean), writeScopeGranted: true as const }
     return { content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }], structuredContent: value }
-  })
+  }))
 
   // ── get_context ────────────────────────────────────────────────────────────
   server.registerTool(
@@ -283,9 +289,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false },
     },
-    async ({ statement, about, category, supersedes, entity_type }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ statement, about, category, supersedes, entity_type }) => {
       // Exact-match only. A substring hit would quietly file "prefers mornings"
       // about the wrong Dave, and nothing downstream would ever flag it; a
       // duplicate entity is the cheaper mistake and consolidation cleans it up.
@@ -328,7 +332,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
         `Similar facts already stored. If this repeats one, forget ${created.id}; if it corrects one, forget that one:`,
         ...twins.map(t => `  - [${t.entityName}] ${clip(t.statement)} (id=${t.id}, similarity ${t.score.toFixed(2)})`))
       return text(lines.join('\n'))
-    },
+    }),
   )
 
   // ── what_do_you_know ───────────────────────────────────────────────────────
@@ -436,9 +440,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ observation_id, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ observation_id, reason }) => {
       // Invalidate rather than DELETE: provenance and "what did I believe on
       // date X" survive. Hard deletes are reserved for PII purges.
       const updated = await db
@@ -451,7 +453,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       return text(
         `Forgotten: "${updated[0]!.statement}"${reason ? ` (${reason})` : ''}\nThe record is retained as invalidated, so provenance is preserved.`,
       )
-    },
+    }),
   )
 
   // ── merge_entities ─────────────────────────────────────────────────────────
@@ -471,9 +473,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ loser_id, winner_id, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ loser_id, winner_id, reason }) => {
       try {
         const result = await mergeEntities(loser_id, winner_id)
         const rows = await db.select().from(entities).where(inArray(entities.id, [loser_id, winner_id]))
@@ -490,7 +490,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       } catch (err) {
         return { ...text(`Merge failed: ${err instanceof Error ? err.message : String(err)}`), isError: true }
       }
-    },
+    }),
   )
 
   // ── move_facts ─────────────────────────────────────────────────────────────
@@ -510,9 +510,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ observation_ids, to, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ observation_ids, to, reason }) => {
       try {
         const isId = z.string().uuid().safeParse(to).success
         let target: { id: string; canonicalName: string } | null = null
@@ -533,7 +531,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       } catch (err) {
         return { ...text(`Move failed: ${err instanceof Error ? err.message : String(err)}`), isError: true }
       }
-    },
+    }),
   )
 
   // ── update_entity ──────────────────────────────────────────────────────────
@@ -555,9 +553,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ entity_id, type, canonical_name, summary, add_aliases, remove_aliases }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ entity_id, type, canonical_name, summary, add_aliases, remove_aliases }) => {
       const fail = (msg: string) => ({ ...text(msg), isError: true })
       if (type === undefined && canonical_name === undefined && summary === undefined &&
           add_aliases === undefined && remove_aliases === undefined) {
@@ -592,7 +588,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
             (changes.length ? changes.map(c => `  ${c}`).join('\n') : '  no change (values already matched)'),
         )
       })
-    },
+    }),
   )
 
   // ── retire_entity ──────────────────────────────────────────────────────────
@@ -611,13 +607,11 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ entity_id, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ entity_id, reason }) => {
       const r = await retireEntity(entity_id)
       if (!r.ok) return { ...text(r.reason), isError: true }
       return text(`Retired "${r.name}"${reason ? ` (${reason})` : ''}. Remembering a fact about it un-retires it.`)
-    },
+    }),
   )
 
   // ── restore ────────────────────────────────────────────────────────────────
@@ -638,9 +632,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async ({ observation_id, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ observation_id, reason }) => {
       const restored = await db
         .update(observations)
         .set({ invalidatedAt: null, validTo: null, invalidatedBy: null })
@@ -651,7 +643,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       }
       const [exists] = await db.select({ id: observations.id }).from(observations).where(eq(observations.id, observation_id))
       return { ...text(exists ? 'That observation is not forgotten; nothing to restore.' : 'No observation with that id.'), isError: true }
-    },
+    }),
   )
 
   // ── retire_link ────────────────────────────────────────────────────────────
@@ -675,9 +667,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ from_entity_id, to_entity_id, relation, reason }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ from_entity_id, to_entity_id, relation, reason }) => {
       const now = new Date()
       const retired = await db
         .update(links)
@@ -699,7 +689,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
         `Retired ${retired.length} link${retired.length > 1 ? 's' : ''}: ${name(from_entity_id)} -[${relation}]-> ${name(to_entity_id)}` +
           `${reason ? ` (${reason})` : ''}. Kept as history; no longer shown by get_context.`,
       )
-    },
+    }),
   )
 
   // ── how_i_work ─────────────────────────────────────────────────────────────
@@ -743,15 +733,13 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false },
     },
-    async ({ statement, reinforces, applies_to }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ statement, reinforces, applies_to }) => {
       try {
         return text(describePreference(await notePreference({ statement, reinforces, appliesTo: applies_to })))
       } catch (e) {
         return { ...text((e as Error).message), isError: true }
       }
-    },
+    }),
   )
 
   // ── rules_for ──────────────────────────────────────────────────────────────
@@ -811,9 +799,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    async ({ preference, applies_to }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ preference, applies_to }) => {
       try {
         const r = await tagPreference({ preference, appliesTo: applies_to })
         if (r.action === 'ok') {
@@ -823,7 +809,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       } catch (e) {
         return { ...text((e as Error).message), isError: true }
       }
-    },
+    }),
   )
 
   // ── merge_preferences ──────────────────────────────────────────────────────
@@ -845,9 +831,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
       _meta: oauthToolMeta('write'),
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
-    async ({ keep, fold }) => {
-      const denied = writeDenied(scope, writeAuthChallenge)
-      if (denied) return denied
+    writing(async ({ keep, fold }) => {
       const r = await mergePreferences({ keep, fold })
       if (r.action === 'invalid') return { ...text(`${r.reason} Nothing was changed.`), isError: true }
       if (r.action !== 'ok') return { ...text(describeLookupMiss(r)), isError: true }
@@ -858,7 +842,7 @@ export function registerTools(server: McpServer, scope: string, reviewer = 'auth
           `Folded in (each can be brought back with restore):\n` +
           r.folded.map((f) => `  - ${f.id} (seen ${f.observations}×) "${f.statement}"`).join('\n'),
       )
-    },
+    }),
   )
 
   // ── brief ──────────────────────────────────────────────────────────────────

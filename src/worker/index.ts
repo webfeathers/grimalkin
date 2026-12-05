@@ -29,15 +29,6 @@ const SCHEDULES: Record<string, string> = {
   google_contacts: '23 5 * * *', // daily, 05:23
 }
 
-/**
- * Left behind in pg-boss by removed features. pg-boss keeps firing a schedule
- * and keeps a queue's jobs until told otherwise, so a deploy that only deletes
- * the code would leave a daily Gmail job with no connector and a five-minute
- * scan with no worker. Safe to delete this block once one deploy has run it.
- */
-const RETIRED_QUEUES = ['derive-work-shadow-v1', 'derive-scan']
-const RETIRED_SYNC_KEYS = ['gmail']
-
 async function main() {
   // Pending migrations first, so the schema matches the code that just
   // deployed. A failure is logged and the worker carries on against the schema
@@ -53,16 +44,6 @@ async function main() {
   await boss.start()
 
   await boss.createQueue(QUEUES.sync)
-
-  for (const key of RETIRED_SYNC_KEYS) await boss.unschedule(QUEUES.sync, key)
-  for (const name of RETIRED_QUEUES) {
-    try {
-      await boss.unschedule(name)
-      await boss.deleteQueue(name)
-    } catch (e) {
-      console.warn(`retired queue ${name} not removed: ${e instanceof Error ? e.message : e}`)
-    }
-  }
 
   await boss.work<{ source: string }>(QUEUES.sync, async ([job]) => {
     if (!job) return
