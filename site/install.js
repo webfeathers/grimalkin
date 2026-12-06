@@ -15,7 +15,7 @@ const state = {
   githubClientId: '', githubClientSecret: '', githubLogin: '', githubUserId: '',
   oidcPreset: 'okta', oidcIssuer: '', oidcClientId: '', oidcClientSecret: '', oidcAuthMethod: '',
   oidcSubLater: false, oidcSub: '',
-  self: '', emails: '', policy: '',
+  self: '', emails: '', policy: '', connectorName: '',
   step: 0,
 }
 const SECRET_KEYS = new Set(['databaseUrl', 'googleClientSecret', 'mintOutput', 'githubClientSecret', 'oidcClientSecret'])
@@ -63,6 +63,15 @@ function normalizeUrl (raw) {
   if (u.pathname !== '/' || u.search || u.hash) return { url: '', error: 'Use only the address itself, with nothing after the domain (no /mcp or other path).' }
   if (/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname)) return { url: '', error: 'Use a domain name, not an IP address.' }
   return { url: `https://${u.host.toLowerCase()}`, error: '' }
+}
+
+// What the owner calls their Grimalkin. Claude shows whatever name the connector
+// was added under; Claude Code takes only letters, digits, - and _ in that name.
+const connectorName = () => state.connectorName.trim() || 'Grimalkin'
+function cliName () {
+  const slug = connectorName().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+  return slug || 'grimalkin'
 }
 
 const baseUrl = () => state.where === 'local' ? LOCAL_URL : normalizeUrl(state.publicUrl).url
@@ -166,8 +175,8 @@ const T = {
   cmdLocalSetup: () => 'pnpm db:migrate\npnpm doctor\npnpm build',
   cmdLocalRun: () => '# Window 1: the part Claude talks to\nPCL_ROLE=mcp node --env-file=.env dist/main.js\n\n# Window 2: the part that syncs your calendar\nPCL_ROLE=worker node --env-file=.env dist/main.js\n\n# On Windows PowerShell, start each with $env:PCL_ROLE="mcp"; (or "worker";) instead',
   mcpUrl: () => urlOr('/mcp'),
-  cmdClaudeCode: () => `claude mcp add --transport http grimalkin ${urlOr('/mcp')}`,
-  prefs: () => 'At the start of any substantive session, call `how_i_work` from the grimalkin connector to load my working preferences. When something is learned about how I like to work, record it with `note_preference`. Before an action other people will see, such as sending a message or opening a pull request, call `rules_for` with the kind of action.',
+  cmdClaudeCode: () => `claude mcp add --transport http ${cliName()} ${urlOr('/mcp')}`,
+  prefs: () => `At the start of any substantive session, call \`how_i_work\` from the ${connectorName()} connector to load my working preferences. When something is learned about how I like to work, record it with \`note_preference\`. Before an action other people will see, such as sending a message or opening a pull request, call \`rules_for\` with the kind of action.`,
 }
 
 // ── rendering ─────────────────────────────────────────────────────────────
@@ -266,6 +275,8 @@ function render () {
     el.hidden = !miss.length
     $('p', el).textContent = miss.length ? `Still missing: ${miss.join('; ')}. You can go back for them, or fill them in by hand later.` : ''
   }
+  for (const el of $$('.connectorName')) el.textContent = connectorName()
+  for (const el of $$('.cliName')) el.textContent = cliName()
   for (const hl of $$('.healthLink')) { hl.href = urlOr('/healthz'); hl.textContent = urlOr('/healthz') }
   $('#signInWho').textContent = { google: 'the Google account you used in step 5', github: 'your GitHub account', oidc: 'your account at your sign-in provider' }[state.provider]
 }

@@ -187,8 +187,11 @@ In Claude, that is Settings, Connectors, Add custom connector. You sign in with 
 the scopes. Claude's hosted callback, Claude Code's loopback callback and ChatGPT's connector
 callback are accepted; any other redirect is refused.
 
+Call it whatever you like. Claude shows the connector under the name you give it, in Claude Code
+too (the name after `claude mcp add --transport http`).
+
 To have Claude use it automatically, add something like this to your instructions for Claude
-(Settings → Your Claude → Instructions):
+(Settings → Your Claude → Instructions), with your connector's name in place of grimalkin:
 
 > At the start of any substantive session, call `how_i_work` from the grimalkin connector to load my
 > working preferences. When something is learned about how I like to work, record it with
