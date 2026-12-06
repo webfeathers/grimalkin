@@ -328,8 +328,8 @@ but nobody has tried it with Grimalkin.
 
 The endpoint is `https://<your-host>/mcp` (or `http://localhost:8080/mcp` locally).
 
-**Claude (web, desktop, mobile):** Settings → Connectors → Add custom connector, and paste the
-URL. Claude opens Grimalkin's consent page; approve it, sign in with the account you set as
+**Claude (web, desktop, mobile):** Settings → Connectors → Add custom connector, give it any name
+you like, and paste the URL. Claude shows the connector under that name. Claude opens Grimalkin's consent page; approve it, sign in with the account you set as
 `ALLOWED_SUBJECT`, and the tools appear. Connectors added on the web follow you to the apps.
 
 **Claude Code:**
@@ -338,6 +338,7 @@ URL. Claude opens Grimalkin's consent page; approve it, sign in with the account
 claude mcp add --transport http grimalkin https://<your-host>/mcp
 ```
 
+`grimalkin` there is the name Claude Code shows. Any name of letters, digits, `-` and `_` works.
 Then run `/mcp` inside Claude Code and choose to authenticate.
 
 **Other MCP clients.** Grimalkin's OAuth server identifies clients by
@@ -354,7 +355,8 @@ not remember.
 ### Make Claude use it
 
 Add something like this to your instructions for Claude (Settings → Your Claude → Instructions; in
-the older settings layout, Settings → Account → Instructions for Claude):
+the older settings layout, Settings → Account → Instructions for Claude), with your connector's
+name in place of grimalkin:
 
 > At the start of any substantive session, call `how_i_work` from the grimalkin connector to load my
 > working preferences. When something is learned about how I like to work, record it with
