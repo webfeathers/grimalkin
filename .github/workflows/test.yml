@@ -50,6 +50,61 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
+  # scripts/test.sh starts and migrates its own Postgres container whenever
+  # TEST_DATABASE_URL is unset. The `test` job above sets it, so that half of the
+  # script runs on laptops only -- which is how a container that published no
+  # port came to hang the suite on a migration error, with nothing to catch it.
+  # These cases run the container path the way a laptop does.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Empty rather than erroring when 5432 is not published, so each assertion
+      # compares a value instead of failing on a template error.
+      PUBLISHED: '{{with index .NetworkSettings.Ports "5432/tcp"}}{{with index . 0}}{{.HostPort}}{{end}}{{end}}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: starts its own container, and publishes the port the suites dial
+        run: |
+          pnpm test
+          test "$(docker inspect grimalkin-test-pg --format "$PUBLISHED")" = 55433
+
+      - name: rebuilds a container that publishes no port
+        run: |
+          docker rm -f -v grimalkin-test-pg || true
+          # The state the fix is for: right name, right image, no published port.
+          # `docker exec pg_isready` calls this ready, so the old script went on
+          # to fail in drizzle-kit migrate.
+          docker run -d --name grimalkin-test-pg \
+            -e POSTGRES_PASSWORD=test -e POSTGRES_DB=grimalkin_test postgres:17
+          out="$(pnpm test 2>&1)" || { echo "$out"; exit 1; }
+          echo "$out" | grep -q "publishes no 127.0.0.1:55433; rebuilding it" \
+            || { echo "$out"; echo "::error::expected the rebuild note"; exit 1; }
+          test "$(docker inspect grimalkin-test-pg --format "$PUBLISHED")" = 55433
+
+      - name: says what to do when another process holds the port
+        run: |
+          docker rm -f -v grimalkin-test-pg || true
+          python3 -m http.server 55433 --bind 127.0.0.1 >/dev/null 2>&1 &
+          hog=$!
+          trap 'kill $hog 2>/dev/null || true' EXIT
+          for _ in $(seq 1 10); do
+            if (exec 3<>/dev/tcp/127.0.0.1/55433) 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if out="$(pnpm test 2>&1)"; then
+            echo "$out"; echo "::error::expected a failure while the port was held"; exit 1
+          fi
+          echo "$out" | grep -q "Free that port" \
+            || { echo "$out"; echo "::error::expected the port guidance"; exit 1; }
+
   # The image every host runs: it builds, runs as a non-root user, serves
   # /healthz with the commit it was built from, and exits 0 on SIGTERM (a
   # Node PID 1 without a handler ignores it and is killed, exit 137).
