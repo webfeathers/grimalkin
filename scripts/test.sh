@@ -10,7 +10,10 @@
 # serve the suites -- one holding the name but no published port -- is rebuilt
 # rather than waited on.
 #
-#   TEST_DATABASE_URL=...  use that database instead of the container
+#   TEST_DATABASE_URL=...  use that database instead of the container. A database
+#                          you supply is used as given, so two runs sharing one
+#                          can still read each other's rows; the container path
+#                          gives every run a database of its own.
 #   pnpm test:unit         the no-database subset, explicitly (scripts/test.sh --unit)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -108,7 +111,27 @@ if [ -z "${TEST_DATABASE_URL:-}" ]; then
     fi
     exit 1
   fi
-  export TEST_DATABASE_URL="postgres://postgres:test@127.0.0.1:$PORT/grimalkin_test"
+  # A database of this run's own. Every suite shares whatever database it is
+  # given, so two runs against one server read each other's rows: a similar-facts
+  # assertion picked up an entity the other run had just written. One database
+  # per run also means no suite can inherit rows from a previous run.
+  #
+  # Dropped on the way out. A run that is killed outright leaves one behind, so
+  # first sweep any that nothing is connected to and whose stamp is over two
+  # hours old -- never a newer one, which may belong to a run in progress.
+  cutoff=$(( $(date +%s) - 7200 ))
+  dbsql() { docker exec -i "$CONTAINER" psql -U postgres -d postgres -qAt "$@"; }
+  dbsql -c "select datname from pg_database d where datname like 'grimalkin\_test\_run\_%'
+              and not exists (select 1 from pg_stat_activity a where a.datname = d.datname)" \
+    | while IFS= read -r stale; do
+        stamp="${stale#grimalkin_test_run_}"; stamp="${stamp%%_*}"
+        case "$stamp" in ''|*[!0-9]*) continue ;; esac
+        if [ "$stamp" -lt "$cutoff" ]; then dbsql -c "drop database if exists \"$stale\"" >/dev/null; fi
+      done
+  RUN_DB="grimalkin_test_run_$(date +%s)_$$"
+  dbsql -c "create database \"$RUN_DB\"" >/dev/null
+  trap 'dbsql -c "drop database if exists \"$RUN_DB\" with (force)" >/dev/null 2>&1 || true' EXIT INT TERM
+  export TEST_DATABASE_URL="postgres://postgres:test@127.0.0.1:$PORT/$RUN_DB"
 fi
 
 # Same guard the suites apply, checked before migrating: never touch anything
@@ -125,4 +148,6 @@ fi
 env -u DATABASE_PUBLIC_URL DATABASE_URL="$TEST_DATABASE_URL" ./node_modules/.bin/drizzle-kit migrate >/dev/null \
   || { echo "FAIL: migrating the test database failed; rerun: DATABASE_URL=\$TEST_DATABASE_URL drizzle-kit migrate" >&2; exit 1; }
 
-exec "$NODE_BIN" --test --experimental-strip-types test/*.test.ts
+# Not exec: that would replace this shell, and the trap above -- the only thing
+# that drops this run's database -- would never run.
+"$NODE_BIN" --test --experimental-strip-types test/*.test.ts

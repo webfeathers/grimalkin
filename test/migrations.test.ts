@@ -38,7 +38,19 @@ describe('migrations on a database of their own', { skip: !url && 'TEST_DATABASE
 
   after(async () => {
     await pool.end()
-    await admin.query(`drop database if exists ${name} with (force)`)
+    // pool.end() can resolve while a connection it opened is still attached:
+    // measured under load, one backend survived it, idle. Dropping `with
+    // (force)` then terminates that backend, and node:test reports the error as
+    // asynchronous activity after the last test ended -- failing this whole
+    // file, with nothing wrong in the migrations. Wait for the backends to go
+    // and drop without terminating anything.
+    for (let i = 0; i < 100; i++) {
+      const left = await admin.query<{ n: number }>(
+        'select count(*)::int as n from pg_stat_activity where datname = $1', [name])
+      if (left.rows[0]!.n === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    await admin.query(`drop database if exists ${name}`)
     await admin.end()
   })
 
