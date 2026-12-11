@@ -29,7 +29,7 @@
  *    neighbour itself still appears under Related, with its summary, which is
  *    what "who is this to me" actually needs.
  */
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray, lte, or, sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { db } from '../store/index.ts'
 import { entities, episodes, links, observations, syncState } from '../store/schema.ts'
@@ -427,6 +427,47 @@ function mentionsAny(names: string[]) {
   return sql`${observations.statement} ~* ${mentionPattern(names)}`
 }
 
+/** Most facts pulled in from unlinked entities that name the subject. */
+const MAX_MENTION_FACTS = 20
+
+/**
+ * The names an unlinked fact must use to count as being about the subject: the
+ * canonical name and aliases, never a bare first name. Across the whole graph a
+ * first name ("Jake") names too many people; inside the neighbour ring it is
+ * safe because the link already says who is meant.
+ */
+function fullNames(e: Pick<Entity, 'canonicalName' | 'aliases'>): string[] {
+  return [...new Set([e.canonicalName, ...e.aliases].map((n) => n.trim()).filter(Boolean))]
+}
+
+/**
+ * Facts stored on entities the subject has no link to that still name it in
+ * full. Measured 2026-12-11: get_context("Jake Jacobson") came back empty while
+ * ten session digests named him, all filed under one "Session digests" entity
+ * the neighbour walk never reaches. Newest first, capped, and ranked with the
+ * neighbour decay so the subject's own facts still lead.
+ */
+async function mentionCandidates(
+  subject: Entity,
+  excludeIds: string[],
+  topic?: string,
+): Promise<{ rows: (Observation & { hostName: string })[]; truncated: boolean }> {
+  const names = fullNames(subject)
+  if (!names.length) return { rows: [], truncated: false }
+  const filter = topic ? topicFilter(topic) : null
+  const rows = await db
+    .select({ o: observations, hostName: entities.canonicalName })
+    .from(observations)
+    .innerJoin(entities, eq(observations.entityId, entities.id))
+    .where(and(live, notInArray(observations.entityId, excludeIds), mentionsAny(names), filter?.match))
+    .orderBy(desc(observations.validFrom), asc(observations.id))
+    .limit(MAX_MENTION_FACTS + 1)
+  return {
+    rows: rows.slice(0, MAX_MENTION_FACTS).map((r) => ({ ...r.o, hostName: r.hostName })),
+    truncated: rows.length > MAX_MENTION_FACTS,
+  }
+}
+
 async function observationCandidates(
   entityIds: string[],
   topic?: string,
@@ -508,6 +549,11 @@ export async function assembleContext(
     ? await observationCandidates(related.map(r => r.id), topic, topic ? undefined : subjectNames(entity))
     : { rows: [], truncated: false }
 
+  // Beyond the ring: facts anywhere else that name the subject in full.
+  const mentionCands = hops > 0
+    ? await mentionCandidates(entity, [entity.id, ...related.map((r) => r.id)], topic)
+    : { rows: [], truncated: false }
+
   const byEntity = new Map(related.map((r) => [r.id, r]))
   const ranked = [
     ...ownCandidates.rows.map((o) => toRanked(o, 0, null)),
@@ -515,6 +561,7 @@ export async function assembleContext(
       const n = byEntity.get(o.entityId)
       return toRanked(o, 1, n ? { name: n.name, relation: n.relation } : null)
     }),
+    ...mentionCands.rows.map((o) => toRanked(o, 1, { name: o.hostName, relation: 'mentions' })),
     // Newest first among equal scores. Durable attributes never decay, so a
     // large entity's attributes all tie, and an id tie-break returned them in
     // an order that meant nothing.
@@ -548,7 +595,7 @@ export async function assembleContext(
     anticipations,
     related,
     omitted,
-    candidateTruncated: ownCandidates.truncated || neighbourCandidates.truncated,
+    candidateTruncated: ownCandidates.truncated || neighbourCandidates.truncated || mentionCands.truncated,
     ...(topic ? { topic } : {}),
   }
 }
@@ -579,7 +626,8 @@ export function formatBundle(b: ContextBundle): string {
       ? '## Known\n(No established facts selected; candidate retrieval is capped, more may exist.)'
       : '## Known\n(no established facts selected)')
   for (const f of b.facts) {
-    const via = f.via ? ` (via ${f.via.name})` : ''
+    // A mention has no link behind it, so it says where it was found instead.
+    const via = f.via ? (f.via.relation === 'mentions' ? ` (mentioned in ${f.via.name})` : ` (via ${f.via.name})`) : ''
     out.push(`- ${f.statement}${via}  [${f.category}, ${f.confidence.toFixed(2)}, ${factRef(f)}]`)
   }
 
