@@ -33,6 +33,7 @@ const authQuery = (scope?: string) => new URLSearchParams({
 
 test('exact hosted callbacks and existing ephemeral loopback callbacks', () => {
   for (const uri of [callback, 'https://claude.ai/api/mcp/auth_callback',
+    'https://antigravity.google/oauth-callback',
     'http://localhost:49152/callback', 'http://127.0.0.1:49152/callback']) assert.ok(isAllowedRedirect(uri), uri)
   for (const uri of [callback + '/', callback + '?x=1', callback + '#fragment',
     'https://chatgpt.com.evil.example/connector_platform_oauth_redirect',

@@ -38,10 +38,11 @@ export const ALLOWED_SUBJECT = required('ALLOWED_SUBJECT')
 
 export { SCOPES, DEFAULT_SCOPE } from './scopes.ts'
 
-/** Claude's hosted surfaces (web, Desktop, mobile, Cowork) — exact match. */
+/** Hosted MCP client callbacks (Claude, ChatGPT, Antigravity) — exact match. */
 const HOSTED_REDIRECTS = new Set([
   'https://claude.ai/api/mcp/auth_callback',
   'https://chatgpt.com/connector_platform_oauth_redirect',
+  'https://antigravity.google/oauth-callback',
 ])
 
 /**
